@@ -49,7 +49,7 @@
     "zxcvbn": "^4.4.2"
   },
   "resolutions": {
-    "node-forge": "1.4.1",
+    "node-forge": "1.4.4",
     "proxy-addr": "2.0.8",
     "handlebars": "4.7.10",
     "selenium-webdriver": "4.10.0",
@@ -72,6 +72,6 @@
     "xmldom": "npm:@xmldom/xmldom@^0.8.15",
     "brace-expansion": "2.1.7",
     "ip-address": "10.7.4",
-    "qs": "6.16.0"
+    "qs": "6.16.2"
   }
 }
