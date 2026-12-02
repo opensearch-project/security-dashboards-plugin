@@ -27,7 +27,8 @@ import {
 import React, { useState, useContext } from 'react';
 import { isEmpty } from 'lodash';
 import { BreadcrumbsPageDependencies } from '../../../types';
-import { CLUSTER_PERMISSIONS, DocLinks, INDEX_PERMISSIONS } from '../../constants';
+import { DocLinks } from '../../constants';
+import { usePermissionCatalog } from '../../utils/permission-catalog';
 import { fetchActionGroups } from '../../utils/action-groups-utils';
 import { comboBoxOptionToString, stringToComboBoxOption } from '../../utils/combo-box-utils';
 import { PanelWithHeader } from '../../utils/panel-with-header';
@@ -92,6 +93,7 @@ export function RoleEdit(props: RoleEditDeps) {
 
   const dataSourceEnabled = !!props.depsStart.dataSource?.dataSourceEnabled;
   const { dataSource, setDataSource } = useContext(DataSourceContext)!;
+  const permissionCatalog = usePermissionCatalog(props.coreStart.http, dataSource.id);
 
   React.useEffect(() => {
     const action = props.action;
@@ -222,7 +224,7 @@ export function RoleEdit(props: RoleEditDeps) {
     },
     {
       label: 'Cluster permissions',
-      options: CLUSTER_PERMISSIONS.map(stringToComboBoxOption),
+      options: permissionCatalog.cluster_permissions.map(stringToComboBoxOption),
     },
   ];
 
@@ -245,7 +247,7 @@ export function RoleEdit(props: RoleEditDeps) {
     },
     {
       label: 'Index permissions',
-      options: INDEX_PERMISSIONS.map(stringToComboBoxOption),
+      options: permissionCatalog.index_permissions.map(stringToComboBoxOption),
     },
   ];
 

@@ -41,6 +41,7 @@ import React, {
   ReactNode,
   SetStateAction,
   useCallback,
+  useRef,
   useState,
   useContext,
 } from 'react';
@@ -53,6 +54,7 @@ import {
   fetchActionGroups,
   mergeAllPermissions,
 } from '../../utils/action-groups-utils';
+import { fetchPermissionCatalog } from '../../utils/permission-catalog';
 import { stringToComboBoxOption } from '../../utils/combo-box-utils';
 import { ExternalLink, renderCustomization, tableItemsUIProps } from '../../utils/display-utils';
 import { useToastState, getSuccessToastMessage } from '../../utils/toast-utils';
@@ -208,16 +210,27 @@ export function PermissionList(props: AppDependencies) {
   const [loading, setLoading] = useState(false);
 
   const [query, setQuery] = useState<Query | null>(null);
+  const latestRequest = useRef(0);
+  const invalidateRequest = useCallback(() => {
+    latestRequest.current++;
+  }, []);
 
   const fetchData = useCallback(async () => {
+    const request = ++latestRequest.current;
     try {
       setLoading(true);
-      const actionGroups = await fetchActionGroups(props.coreStart.http, dataSource.id);
+      const [actionGroups, catalog] = await Promise.all([
+        fetchActionGroups(props.coreStart.http, dataSource.id),
+        fetchPermissionCatalog(props.coreStart.http, dataSource.id),
+      ]);
+      const permissions = await mergeAllPermissions(actionGroups, catalog);
+      if (request !== latestRequest.current) return;
       setActionGroupDict(actionGroups);
-      setPermissionList(await mergeAllPermissions(actionGroups));
+      setPermissionList(permissions);
       setErrorFlag(false);
       setAccessErrorFlag(false);
     } catch (e) {
+      if (request !== latestRequest.current) return;
       console.log(e);
       // requests with existing credentials but insufficient permissions result in 403, remote data-source requests with non-existing credentials result in 400
       if (e.response && [400, 403].includes(e.response.status)) {
@@ -225,13 +238,14 @@ export function PermissionList(props: AppDependencies) {
       }
       setErrorFlag(true);
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [props.coreStart.http, dataSource]);
 
   React.useEffect(() => {
     fetchData();
-  }, [props.coreStart.http, fetchData, dataSource]);
+    return invalidateRequest;
+  }, [fetchData, invalidateRequest]);
 
   const handleDelete = async () => {
     const groupsToDelete: string[] = selection.map((r) => r.name);
