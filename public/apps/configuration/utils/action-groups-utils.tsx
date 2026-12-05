@@ -16,10 +16,11 @@
 
 import { HttpStart } from 'opensearch-dashboards/public';
 import { map } from 'lodash';
-import { API_ENDPOINT_ACTIONGROUPS, CLUSTER_PERMISSIONS, INDEX_PERMISSIONS } from '../constants';
+import { API_ENDPOINT_ACTIONGROUPS } from '../constants';
 import { DataObject, ActionGroupItem, ActionGroupUpdate, ObjectsMessage } from '../types';
 import { createRequestContextWithDataSourceId } from './request-utils';
 import { getResourceUrl } from './resource-utils';
+import { PermissionCatalog } from './permission-catalog';
 
 export interface PermissionListingItem {
   name: string;
@@ -56,8 +57,8 @@ export function transformActionGroupsToListingFormat(
   }));
 }
 
-function getClusterSinglePermissions(): PermissionListingItem[] {
-  return CLUSTER_PERMISSIONS.map((permission) => ({
+function getClusterSinglePermissions(permissions: string[]): PermissionListingItem[] {
+  return permissions.map((permission) => ({
     name: permission,
     type: 'Single permission',
     reserved: true,
@@ -67,8 +68,8 @@ function getClusterSinglePermissions(): PermissionListingItem[] {
   }));
 }
 
-function getIndexSinglePermissions(): PermissionListingItem[] {
-  return INDEX_PERMISSIONS.map((permission) => ({
+function getIndexSinglePermissions(permissions: string[]): PermissionListingItem[] {
+  return permissions.map((permission) => ({
     name: permission,
     type: 'Single permission',
     reserved: true,
@@ -79,11 +80,12 @@ function getIndexSinglePermissions(): PermissionListingItem[] {
 }
 
 export async function mergeAllPermissions(
-  actionGroups: DataObject<ActionGroupItem>
+  actionGroups: DataObject<ActionGroupItem>,
+  catalog: PermissionCatalog
 ): Promise<PermissionListingItem[]> {
   return transformActionGroupsToListingFormat(actionGroups)
-    .concat(getClusterSinglePermissions())
-    .concat(getIndexSinglePermissions());
+    .concat(getClusterSinglePermissions(catalog.cluster_permissions))
+    .concat(getIndexSinglePermissions(catalog.index_permissions));
 }
 
 export async function updateActionGroup(

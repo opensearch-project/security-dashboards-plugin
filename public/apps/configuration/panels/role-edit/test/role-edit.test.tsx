@@ -39,6 +39,9 @@ jest.mock('../../../utils/role-detail-utils', () => ({
 jest.mock('../../../utils/action-groups-utils', () => ({
   fetchActionGroups: jest.fn().mockReturnValue({}),
 }));
+jest.mock('../../../utils/permission-catalog', () => ({
+  usePermissionCatalog: () => ({ cluster_permissions: [], index_permissions: [] }),
+}));
 jest.mock('../../../utils/tenant-utils');
 jest.mock('../../../utils/storage-utils');
 jest.mock('react', () => ({
