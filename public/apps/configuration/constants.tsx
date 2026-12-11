@@ -21,6 +21,7 @@ export const API_ENDPOINT = API_PREFIX + '/configuration';
 export const API_ENDPOINT_ROLES = API_ENDPOINT + '/roles';
 export const API_ENDPOINT_ROLESMAPPING = API_ENDPOINT + '/rolesmapping';
 export const API_ENDPOINT_ACTIONGROUPS = API_ENDPOINT + '/actiongroups';
+export const API_ENDPOINT_PERMISSION_CATALOG = API_ENDPOINT + '/permissions';
 export const API_ENDPOINT_TENANTS = API_ENDPOINT + '/tenants';
 export const API_ENDPOINT_MULTITENANCY = API_PREFIX + '/multitenancy/tenant';
 export const API_ENDPOINT_TENANCY_CONFIGS = API_ENDPOINT + '/tenancy/config';
@@ -325,9 +326,11 @@ export const CLUSTER_PERMISSIONS: string[] = [
   'indices:data/write/reindex',
 ];
 
+export const CONFIGURED_CLUSTER_PERMISSIONS: string[] = [];
+
 export function includeClusterPermissions(clusterPermissionsToInclude: string[]) {
   if (clusterPermissionsToInclude) {
-    CLUSTER_PERMISSIONS.push(...clusterPermissionsToInclude);
+    CONFIGURED_CLUSTER_PERMISSIONS.push(...clusterPermissionsToInclude);
   }
 }
 
@@ -404,9 +407,11 @@ export const INDEX_PERMISSIONS: string[] = [
   'system:admin/system_index',
 ];
 
+export const CONFIGURED_INDEX_PERMISSIONS: string[] = [];
+
 export function includeIndexPermissions(indexPermissionsToInclude: string[]) {
   if (indexPermissionsToInclude) {
-    INDEX_PERMISSIONS.push(...indexPermissionsToInclude);
+    CONFIGURED_INDEX_PERMISSIONS.push(...indexPermissionsToInclude);
   }
 }
 
