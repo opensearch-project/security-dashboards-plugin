@@ -31,6 +31,8 @@ The OpenSearch Dashboards Security Plugin comes bundled by default as part of th
 
 See [developer guide](DEVELOPER_GUIDE.md) and [how to contribute to this project](CONTRIBUTING.md).
 
+The [SAML end-to-end workflow](.github/workflows/cypress-test-saml-e2e.yml) runs the [Cypress login tests](test/cypress/e2e/saml/) against a Security plugin snapshot, both with and without the `/osd` base path.
+
 ## Getting Help
 
 If you find a bug, or have a feature request, please don't hesitate to open an issue in this repository.
