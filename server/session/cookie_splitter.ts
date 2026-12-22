@@ -27,7 +27,7 @@ export interface ExtraAuthStorageOptions {
   logger?: Logger;
 }
 
-type CookieAuthWithResponseObject = HapiRequest['cookieAuth'] & { h: HapiResponseObject };
+export type CookieAuthWithResponseObject = HapiRequest['cookieAuth'] & { h: HapiResponseObject };
 
 interface HapiStates {
   [cookieName: string]: {

@@ -29,6 +29,7 @@ import {
 import { SecurityPluginSetup, SecurityPluginStart } from './types';
 import { defineRoutes } from './routes';
 import { SecurityPluginConfigType } from '.';
+import { registerTenantCookie, withTenantCookie } from './session/tenant_cookie';
 import opensearchSecurityConfigurationPlugin from './backend/opensearch_security_configuration_plugin';
 import opensearchSecurityPlugin from './backend/opensearch_security_plugin';
 import { SecuritySessionCookie, getSecurityCookieOptions } from './session/security_cookie';
@@ -110,9 +111,13 @@ export class SecurityPlugin implements Plugin<SecurityPluginSetup, SecurityPlugi
 
     this.securityClient = new SecurityClient(esClient);
 
-    const securitySessionStorageFactory: SessionStorageFactory<SecuritySessionCookie> = await core.http.createCookieSessionStorageFactory<
-      SecuritySessionCookie
-    >(getSecurityCookieOptions(config));
+    const securitySessionStorageFactory: SessionStorageFactory<SecuritySessionCookie> = withTenantCookie(
+      await core.http.createCookieSessionStorageFactory<SecuritySessionCookie>(
+        getSecurityCookieOptions(config)
+      ),
+      config
+    );
+    registerTenantCookie(securitySessionStorageFactory, config, core.http.basePath.serverBasePath);
 
     // put logger into route handler context, so that we don't need to pass througth parameters
     core.http.registerRouteHandlerContext('security_plugin', (context, request) => {
@@ -148,7 +153,7 @@ export class SecurityPlugin implements Plugin<SecurityPluginSetup, SecurityPlugi
 
     // set up multi-tenant routes
     if (config.multitenancy?.enabled) {
-      setupMultitenantRoutes(router, securitySessionStorageFactory, this.securityClient);
+      setupMultitenantRoutes(router, securitySessionStorageFactory, this.securityClient, config);
     }
 
     if (config.multitenancy.enabled && config.multitenancy.enable_aggregation_view) {
