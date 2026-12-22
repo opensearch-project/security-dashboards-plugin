@@ -19,11 +19,14 @@ import { AllHtmlEntities } from 'html-entities';
 import { IRouter, SessionStorageFactory } from '../../../../src/core/server';
 import { SecuritySessionCookie } from '../session/security_cookie';
 import { SecurityClient } from '../backend/opensearch_security_client';
+import { getTenantFromCookie, setTenantCookie } from '../session/tenant_cookie';
+import { SecurityPluginConfigType } from '..';
 
 export function setupMultitenantRoutes(
   router: IRouter,
   sessionStorageFactory: SessionStorageFactory<SecuritySessionCookie>,
-  securityClient: SecurityClient
+  securityClient: SecurityClient,
+  config: SecurityPluginConfigType
 ) {
   const PREFIX: string = '/api/v1';
 
@@ -53,8 +56,7 @@ export function setupMultitenantRoutes(
           body: 'Invalid cookie',
         });
       }
-      cookie.tenant = tenant;
-      sessionStorageFactory.asScoped(request).set(cookie);
+      setTenantCookie(request, config, tenant);
       return response.ok({
         body: entities.encode(tenant),
       });
@@ -77,7 +79,7 @@ export function setupMultitenantRoutes(
         });
       }
       return response.ok({
-        body: entities.encode(cookie.tenant),
+        body: entities.encode(getTenantFromCookie(request, config) ?? ''),
       });
     }
   );
