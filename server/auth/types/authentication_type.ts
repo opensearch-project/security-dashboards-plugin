@@ -29,6 +29,7 @@ import {
 } from 'opensearch-dashboards/server';
 import { SecurityPluginConfigType } from '../..';
 import { SecuritySessionCookie } from '../../session/security_cookie';
+import { getStoredTenant, getTenantFromCookie, setTenantCookie } from '../../session/tenant_cookie';
 import { SecurityClient } from '../../backend/opensearch_security_client';
 import { resolveTenant, isValidTenant } from '../../multitenancy/tenant_resolver';
 import { UnauthenticatedError } from '../../errors';
@@ -116,13 +117,7 @@ export abstract class AuthenticationType implements IAuthenticationType {
         authInfo = await this.securityClient.authinfo(request, additionalAuthHeader);
         cookie = this.getCookie(request, authInfo);
 
-        // Set the tenant from the cookie
-        const browserCookie = await this.sessionStorageFactory.asScoped(request).get();
-        if (browserCookie && isValidTenant(browserCookie.tenant)) {
-          cookie.tenant = browserCookie.tenant;
-        }
-
-        // Save the cookie
+        // Save the cookie. The selected tenant stays in the tenant cookie.
         this.sessionStorageFactory.asScoped(request).set(cookie);
       } catch (error: any) {
         return response.unauthorized({
@@ -193,10 +188,10 @@ export abstract class AuthenticationType implements IAuthenticationType {
           Object.assign(authHeaders, { securitytenant: tenant });
         }
 
-        // set tenant to cookie
-        if (tenant !== cookie!.tenant) {
-          cookie!.tenant = tenant;
-          this.sessionStorageFactory.asScoped(request).set(cookie!);
+        // Write the tenant cookie only when the tenant changes. Keepalive does not write it, so
+        // a request sent before a tenant switch cannot restore the old tenant.
+        if (tenant !== getTenantFromCookie(request, this.config)) {
+          setTenantCookie(request, this.config, tenant);
         }
       } catch (error) {
         this.logger.error(`Failed to resolve user tenant: ${error}`);
@@ -268,7 +263,7 @@ export abstract class AuthenticationType implements IAuthenticationType {
       roles: authInfo.roles,
       availableTenants: authInfo.tenants,
       config: this.config,
-      cookie,
+      storedTenant: getStoredTenant(request, this.config, cookie),
       multitenancyEnabled: dashboardsInfo.multitenancy_enabled,
       privateTenantEnabled: dashboardsInfo.private_tenant_enabled,
       defaultTenant: dashboardsInfo.default_tenant,

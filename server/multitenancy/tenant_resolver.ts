@@ -18,7 +18,6 @@ import { cloneDeep, findKey, isEmpty } from 'lodash';
 import { OpenSearchDashboardsRequest } from 'opensearch-dashboards/server';
 import { ResponseObject } from '@hapi/hapi';
 import { modifyUrl } from '@osd/std';
-import { SecuritySessionCookie } from '../session/security_cookie';
 import { SecurityPluginConfigType } from '..';
 import { GLOBAL_TENANT_SYMBOL, globalTenantName, PRIVATE_TENANT_SYMBOL } from '../../common';
 import { ensureRawRequest } from '../../../../src/core/server/http/router';
@@ -34,8 +33,7 @@ export const GLOBAL_TENANTS: string[] = ['global', GLOBAL_TENANT_SYMBOL, 'Global
  * @param roles
  * @param availableTenants
  * @param config security plugin config.
- * @param cookie cookie extracted from the request. The cookie should have been parsed by AuthenticationHandler.
- * pass it as parameter instead of extracting again.
+ * @param storedTenant the tenant stored for the session, if any.
  * @param multitenancyEnabled
  * @param privateTenantEnabled
  * @param defaultTenant
@@ -48,7 +46,7 @@ export function resolveTenant({
   roles,
   availableTenants,
   config,
-  cookie,
+  storedTenant,
   multitenancyEnabled,
   privateTenantEnabled,
   defaultTenant,
@@ -59,7 +57,7 @@ export function resolveTenant({
   roles: string[] | undefined;
   availableTenants: any;
   config: SecurityPluginConfigType;
-  cookie: SecuritySessionCookie;
+  storedTenant: string | undefined;
   multitenancyEnabled: boolean;
   privateTenantEnabled: boolean | undefined;
   defaultTenant: string | undefined;
@@ -81,8 +79,8 @@ export function resolveTenant({
     selectedTenant = request.headers.securitytenant
       ? (request.headers.securitytenant as string)
       : (request.headers.securityTenant_ as string);
-  } else if (isValidTenant(cookie.tenant)) {
-    selectedTenant = cookie.tenant;
+  } else if (isValidTenant(storedTenant)) {
+    selectedTenant = storedTenant;
   } else if (defaultTenant && multitenancyEnabled) {
     selectedTenant = defaultTenant;
   } else {
@@ -200,7 +198,7 @@ export function resolve(
  *
  * @param tenant
  */
-export function isValidTenant(tenant: string | undefined | null): boolean {
+export function isValidTenant(tenant: string | undefined | null): tenant is string {
   return tenant !== undefined && tenant !== null;
 }
 

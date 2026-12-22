@@ -28,6 +28,7 @@ import {
   ExtraAuthStorageOptions,
   setExtraAuthStorage,
 } from '../../../session/cookie_splitter';
+import { clearTenantCookie } from '../../../session/tenant_cookie';
 
 export class SamlAuthRoutes {
   constructor(
@@ -173,6 +174,8 @@ export class SamlAuthRoutes {
           );
 
           this.sessionStorageFactory.asScoped(request).set(cookie);
+          // A new sign-in starts without the tenant of the previous session.
+          clearTenantCookie(request, this.config);
 
           if (redirectHash) {
             return response.redirected({
@@ -250,6 +253,8 @@ export class SamlAuthRoutes {
           );
 
           this.sessionStorageFactory.asScoped(request).set(cookie);
+          // A new sign-in starts without the tenant of the previous session.
+          clearTenantCookie(request, this.config);
           return response.redirected({
             headers: {
               location: `${this.coreSetup.http.basePath.serverBasePath}/app/opensearch-dashboards`,
