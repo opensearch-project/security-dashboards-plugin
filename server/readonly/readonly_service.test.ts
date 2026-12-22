@@ -23,6 +23,7 @@ import { SecurityClient } from '../backend/opensearch_security_client';
 import { SecurityPluginConfigType } from '../index';
 import { SecuritySessionCookie } from '../session/security_cookie';
 import { ReadonlyService } from './readonly_service';
+import { ensureRawRequest } from '../../../../src/core/server/http/router';
 
 jest.mock('../auth/types/basic/basic_auth');
 
@@ -100,6 +101,9 @@ const getService = (
   const config = {
     multitenancy: {
       enabled: true,
+    },
+    cookie: {
+      name: 'security_authentication',
     },
   } as SecurityPluginConfigType;
 
@@ -200,6 +204,26 @@ describe('checks isReadonly', () => {
 
     const result = await service.isReadonly(httpServerMock.createOpenSearchDashboardsRequest());
     expect(result).toBeTruthy();
+  });
+  it('reads the requested tenant from the tenant cookie when authinfo has none', async () => {
+    const cookie = mockCookie({ tenant: undefined });
+    // The global tenant is writable, so only the tenant cookie value makes the result read-only.
+    const authInfo = mockAuthInfo({
+      user_requested_tenant: '',
+      tenants: {
+        global_tenant: true,
+        readonly_tenant: false,
+      },
+    });
+
+    const service = getService(cookie, authInfo);
+    service.isAnonymousPage = jest.fn(() => false);
+
+    const request = httpServerMock.createOpenSearchDashboardsRequest();
+    (ensureRawRequest(request) as any).state = {
+      security_authentication_tenant: { tenant: 'readonly_tenant' },
+    };
+    expect(await service.isReadonly(request)).toBeTruthy();
   });
   it('calls dashboardInfo and checks if multitenancy is enabled', async () => {
     const dashboardsInfo = mockDashboardsInfo({ multitenancy_enabled: false });

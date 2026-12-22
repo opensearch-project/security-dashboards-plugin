@@ -17,6 +17,8 @@ import { SecurityPluginConfigType } from '../..';
 import { AuthenticationType } from './authentication_type';
 import { httpServerMock } from '../../../../../src/core/server/mocks';
 import { OpenSearchDashboardsRequest } from '../../../../../src/core/server';
+import * as tenantResolver from '../../multitenancy/tenant_resolver';
+import * as tenantCookie from '../../session/tenant_cookie';
 
 class DummyAuthType extends AuthenticationType {
   authNotRequired(request: OpenSearchDashboardsRequest): boolean {
@@ -43,6 +45,9 @@ describe('test tenant header', () => {
   const config = {
     multitenancy: {
       enabled: true,
+    },
+    cookie: {
+      name: 'security_authentication',
     },
     auth: {
       unauthenticated_routes: [] as string[],
@@ -86,6 +91,28 @@ describe('test tenant header', () => {
     coreSetup,
     logger
   );
+
+  let setTenantCookie: jest.SpyInstance;
+  beforeEach(() => {
+    jest.restoreAllMocks();
+    setTenantCookie = jest.spyOn(tenantCookie, 'setTenantCookie').mockImplementation(() => {});
+  });
+
+  it('writes the tenant cookie when the resolved tenant differs from the stored tenant', async () => {
+    jest.spyOn(tenantCookie, 'getTenantFromCookie').mockReturnValue('other_tenant');
+    const request = httpServerMock.createOpenSearchDashboardsRequest({ path: '/api/v1' });
+    const toolkit = { authenticated: jest.fn((value) => value) };
+    await dummyAuthType.authHandler(request, jest.fn(), toolkit);
+    expect(setTenantCookie).toHaveBeenCalledWith(request, config, 'dummy_tenant');
+  });
+
+  it('does not write the tenant cookie when the stored tenant is the resolved tenant', async () => {
+    jest.spyOn(tenantCookie, 'getTenantFromCookie').mockReturnValue('dummy_tenant');
+    const request = httpServerMock.createOpenSearchDashboardsRequest({ path: '/api/v1' });
+    const toolkit = { authenticated: jest.fn((value) => value) };
+    await dummyAuthType.authHandler(request, jest.fn(), toolkit);
+    expect(setTenantCookie).not.toHaveBeenCalled();
+  });
 
   it(`common API includes tenant info`, async () => {
     const request = httpServerMock.createOpenSearchDashboardsRequest({
@@ -163,5 +190,84 @@ describe('test capabilities request authinfo', () => {
     };
     const result = await dummyAuthType.authHandler(request, response, toolkit);
     expect(result.state.authInfo.username).toEqual('capabilities-username');
+  });
+});
+
+describe('resolveTenant stored tenant', () => {
+  const config = {
+    multitenancy: {
+      enabled: true,
+    },
+    cookie: {
+      name: 'security_authentication',
+    },
+    auth: {
+      unauthenticated_routes: [] as string[],
+    },
+    session: {
+      keepalive: false,
+      ttl: 1000,
+    },
+    readonly_mode: {
+      roles: [],
+    },
+  } as SecurityPluginConfigType;
+
+  const sessionStorageFactory = {
+    asScoped: jest.fn(() => ({
+      clear: jest.fn(),
+      get: jest.fn().mockResolvedValue({}),
+      set: jest.fn(),
+    })),
+  };
+
+  const router = jest.fn();
+  const esClient = {
+    asScoped: jest.fn().mockImplementation(() => ({
+      callAsCurrentUser: jest.fn(),
+    })),
+  };
+  const coreSetup = jest.fn();
+  const logger = {
+    error: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('resolves the tenant of a session cookie that predates the tenant cookie', async () => {
+    const dummyAuthType = new DummyAuthType(
+      config,
+      sessionStorageFactory,
+      router,
+      esClient as any,
+      coreSetup as any,
+      logger as any
+    );
+
+    const resolveSpy = jest.spyOn(tenantResolver, 'resolveTenant').mockReturnValue('legacy');
+    jest.spyOn(tenantCookie, 'getTenantFromCookie').mockReturnValue(undefined);
+    jest.spyOn((dummyAuthType as any).securityClient, 'dashboardsinfo').mockResolvedValue({
+      multitenancy_enabled: true,
+      private_tenant_enabled: true,
+      default_tenant: '',
+    });
+
+    const request = httpServerMock.createOpenSearchDashboardsRequest({ path: '/app/home' });
+
+    await AuthenticationType.prototype.resolveTenant.call(
+      dummyAuthType,
+      request,
+      { tenant: 'legacy' } as any,
+      {},
+      {
+        user_name: 'testuser',
+        roles: ['all_access'],
+        tenants: { global_tenant: true, testuser: true, legacy: true },
+      }
+    );
+
+    expect(resolveSpy).toHaveBeenCalledWith(expect.objectContaining({ storedTenant: 'legacy' }));
   });
 });
