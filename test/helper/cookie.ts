@@ -14,7 +14,6 @@
  */
 
 import { Response } from 'supertest';
-import { parse as parseCookie } from 'tough-cookie';
 import { Root } from '../../../../src/core/server/root';
 import * as osdTestServer from '../../../../src/core/test_helpers/osd_server';
 import { AUTHORIZATION_HEADER_NAME } from '../constant';
@@ -46,20 +45,25 @@ export async function getAuthCookie(root: Root, username: string, password: stri
 export function applySetCookies(cookieHeader: string | undefined, response: Response): string {
   const jar = new Map<string, string>();
   for (const pair of (cookieHeader || '').split(';')) {
-    const cookie = parseCookie(pair.trim());
-    if (cookie) {
-      jar.set(cookie.key, cookie.cookieString());
+    const name = pair.split('=')[0].trim();
+    if (name) {
+      jar.set(name, pair.trim());
     }
   }
   for (const setCookie of (response.header['set-cookie'] as string[] | undefined) || []) {
-    const cookie = parseCookie(setCookie);
-    if (!cookie) {
-      continue;
-    }
-    if (cookie.TTL() <= 0) {
-      jar.delete(cookie.key);
+    const [pair, ...attributes] = setCookie.split(';');
+    const name = pair.split('=')[0].trim();
+    const expired = attributes.some((attribute) => {
+      const [key, value] = attribute.trim().split('=');
+      return (
+        (key.toLowerCase() === 'max-age' && Number(value) <= 0) ||
+        (key.toLowerCase() === 'expires' && Date.parse(value) <= Date.now())
+      );
+    });
+    if (expired) {
+      jar.delete(name);
     } else {
-      jar.set(cookie.key, cookie.cookieString());
+      jar.set(name, pair.trim());
     }
   }
   return [...jar.values()].join('; ');

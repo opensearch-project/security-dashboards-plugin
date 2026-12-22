@@ -1,5 +1,4 @@
 /*
- * SPDX-License-Identifier: Apache-2.0
  *   Copyright OpenSearch Contributors
  *
  *   Licensed under the Apache License, Version 2.0 (the "License").
@@ -75,7 +74,8 @@ export function getTenantFromCookie(
   const rawRequest = ensureRawRequest(request) as HapiRequestWithStates;
   const pending = rawRequest._states?.[name] as { value?: unknown } | undefined;
   const value = (pending ? pending.value : rawRequest.state?.[name]) as
-    Partial<TenantCookieValue> | undefined;
+    | Partial<TenantCookieValue>
+    | undefined;
   return typeof value?.tenant === 'string' ? value.tenant : undefined;
 }
 

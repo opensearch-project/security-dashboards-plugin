@@ -1,5 +1,4 @@
 /*
- * SPDX-License-Identifier: Apache-2.0
  *   Copyright OpenSearch Contributors
  *
  *   Licensed under the Apache License, Version 2.0 (the "License").
@@ -25,7 +24,7 @@ import {
   withTenantCookie,
 } from './tenant_cookie';
 
-const config = {
+const config = ({
   cookie: {
     name: 'security_authentication',
     password: 'a'.repeat(32),
@@ -33,7 +32,7 @@ const config = {
     isSameSite: 'Strict',
     domain: undefined,
   },
-} as unknown as SecurityPluginConfigType;
+} as unknown) as SecurityPluginConfigType;
 
 const NAME = 'security_authentication_tenant';
 
