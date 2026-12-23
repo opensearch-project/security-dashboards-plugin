@@ -37,7 +37,7 @@ import {
 } from '../../../session/security_cookie';
 import { OpenIdAuthRoutes } from './routes';
 import { AuthenticationType } from '../authentication_type';
-import { callTokenEndpoint, getExpirationDate } from './helper';
+import { callTokenEndpoint, getExpirationDate, TokenResponse } from './helper';
 import { getObjectProperties } from '../../../utils/object_properties_defined';
 import { AuthType } from '../../../../common';
 import {
@@ -66,6 +66,10 @@ export interface WreckHttpsOptions {
   checkServerIdentity?: (host: string, cert: PeerCertificate) => Error | undefined;
 }
 
+// How long the result of a token refresh stays available for requests that the browser sent
+// before it received the new cookie.
+export const REFRESH_RESULT_REUSE_MS = 10 * 1000;
+
 export class OpenIdAuthentication extends AuthenticationType {
   public readonly type: string = AuthType.OPEN_ID;
 
@@ -74,6 +78,7 @@ export class OpenIdAuthentication extends AuthenticationType {
   private openIdConnectUrl: string;
   private wreckClient: typeof wreck;
   private wreckHttpsOption: WreckHttpsOptions = {};
+  private readonly tokenRefreshes = new Map<string, Promise<TokenResponse>>();
 
   constructor(
     config: SecurityPluginConfigType,
@@ -305,17 +310,7 @@ export class OpenIdAuthentication extends AuthenticationType {
     // need to renew id token
     if (cookie.credentials.refresh_token) {
       try {
-        const query: any = {
-          grant_type: 'refresh_token',
-          client_id: this.config.openid?.client_id,
-          client_secret: this.config.openid?.client_secret,
-          refresh_token: cookie.credentials.refresh_token,
-        };
-        const refreshTokenResponse = await callTokenEndpoint(
-          this.openIdAuthConfig.tokenEndpoint!,
-          query,
-          this.wreckClient
-        );
+        const refreshTokenResponse = await this.refreshTokens(cookie.credentials.refresh_token);
 
         // if no id_token from refresh token call, maybe the Idp doesn't allow refresh id_token
         if (refreshTokenResponse.idToken) {
@@ -343,6 +338,33 @@ export class OpenIdAuthentication extends AuthenticationType {
       // no refresh token, and current token is expired
       return false;
     }
+  }
+
+  /**
+   * Requests that arrive together carry the same refresh token. An IdP that rotates refresh tokens
+   * accepts it only once, so these requests share one call to the token endpoint.
+   */
+  private refreshTokens(refreshToken: string): Promise<TokenResponse> {
+    const currentRefresh = this.tokenRefreshes.get(refreshToken);
+    if (currentRefresh) {
+      return currentRefresh;
+    }
+
+    const forget = () => this.tokenRefreshes.delete(refreshToken);
+    const refresh = callTokenEndpoint(
+      this.openIdAuthConfig.tokenEndpoint!,
+      {
+        grant_type: 'refresh_token',
+        client_id: this.config.openid?.client_id,
+        client_secret: this.config.openid?.client_secret,
+        refresh_token: refreshToken,
+      },
+      this.wreckClient
+    );
+    this.tokenRefreshes.set(refreshToken, refresh);
+    // A failed refresh is not kept, so the next request can try again.
+    refresh.then(() => setTimeout(forget, REFRESH_RESULT_REUSE_MS), forget);
+    return refresh;
   }
 
   handleUnauthedRequest(

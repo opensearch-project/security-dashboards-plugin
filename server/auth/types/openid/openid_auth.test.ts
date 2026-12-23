@@ -21,7 +21,7 @@ import {
   ResponseHeaders,
 } from '../../../../../../src/core/server/http/router';
 
-import { OpenIdAuthentication } from './openid_auth';
+import { OpenIdAuthentication, REFRESH_RESULT_REUSE_MS } from './openid_auth';
 import { SecurityPluginConfigType } from '../../../index';
 import { SecuritySessionCookie } from '../../../session/security_cookie';
 import { deflateValue } from '../../../utils/compression';
@@ -345,6 +345,160 @@ describe('test OpenId authHeaderValue', () => {
 
     expect(openIdAuthentication.getKeepAliveExpiry(testCookie, {})).toBe(3900);
     global.Date.now = realDateNow;
+  });
+});
+
+describe('Test OpenID token refresh for requests that share a refresh token', () => {
+  let router: IRouter;
+  let core: CoreSetup;
+  let esClient: ILegacyClusterClient;
+  let sessionStorageFactory: SessionStorageFactory<SecuritySessionCookie>;
+
+  const config = {
+    openid: {
+      header: 'authorization',
+      scope: [],
+      extra_storage: {
+        cookie_prefix: 'testcookie',
+        additional_cookies: 1,
+      },
+    },
+  } as unknown as SecurityPluginConfigType;
+
+  const logger = {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    fatal: jest.fn(),
+  };
+
+  const newIdToken = `.${Buffer.from(JSON.stringify({ exp: 4102444800 })).toString('base64')}.`;
+
+  const createExpiredCookie = (refreshToken: string): SecuritySessionCookie => ({
+    credentials: {
+      authHeaderValue: 'Bearer eyToken',
+      expiryTime: 200,
+      refresh_token: refreshToken,
+    },
+    expiryTime: 10000,
+    username: 'admin',
+    authType: 'openid',
+  });
+
+  const createRequest = () => {
+    const state = jest.fn();
+    const request = OpenSearchDashboardsRequest.from(
+      httpServerMock.createRawRequest({ cookieAuth: { h: { state, unstate: jest.fn() } } })
+    );
+    return { request, state };
+  };
+
+  let usedRefreshTokens: string[];
+  let openIdAuthentication: OpenIdAuthentication;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    usedRefreshTokens = [];
+    // Like an IdP that rotates refresh tokens: each one is accepted only once
+    mockClient.post.mockReset();
+    mockClient.post.mockImplementation(async (url: string, { payload }: { payload: string }) => {
+      const refreshToken = new URLSearchParams(payload).get('refresh_token')!;
+      if (usedRefreshTokens.includes(refreshToken)) {
+        throw new Error('Response Error: 400 Bad Request');
+      }
+      usedRefreshTokens.push(refreshToken);
+      return {
+        res: { statusCode: 200 },
+        payload: JSON.stringify({
+          id_token: newIdToken,
+          refresh_token: `${refreshToken}-rotated`,
+        }),
+      };
+    });
+    openIdAuthentication = new OpenIdAuthentication(
+      config,
+      sessionStorageFactory,
+      router,
+      esClient,
+      core,
+      logger
+    );
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test('parallel requests share one refresh and all get the new tokens', async () => {
+    const cookies = [1, 2, 3].map(() => createExpiredCookie('token'));
+    const requests = cookies.map(() => createRequest());
+
+    const results = await Promise.all(
+      cookies.map((cookie, i) => openIdAuthentication.isValidCookie(cookie, requests[i].request))
+    );
+
+    expect(results).toEqual([true, true, true]);
+    expect(mockClient.post).toHaveBeenCalledTimes(1);
+    cookies.forEach((cookie) =>
+      expect(cookie.credentials).toEqual({
+        authHeaderValueExtra: true,
+        refresh_token: 'token-rotated',
+        expiryTime: 4102444800000,
+      })
+    );
+    requests.forEach(({ state }) =>
+      expect(state).toHaveBeenCalledWith(
+        'testcookie1',
+        deflateValue(`Bearer ${newIdToken}`).toString('base64')
+      )
+    );
+  });
+
+  test('a request that arrives with the old cookie just after the refresh is still valid', async () => {
+    await openIdAuthentication.isValidCookie(createExpiredCookie('token'), createRequest().request);
+
+    jest.advanceTimersByTime(REFRESH_RESULT_REUSE_MS - 1);
+    const lateCookie = createExpiredCookie('token');
+    expect(await openIdAuthentication.isValidCookie(lateCookie, createRequest().request)).toBe(
+      true
+    );
+    expect(lateCookie.credentials.refresh_token).toBe('token-rotated');
+    expect(mockClient.post).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(1);
+    await openIdAuthentication.isValidCookie(createExpiredCookie('token'), createRequest().request);
+    expect(mockClient.post).toHaveBeenCalledTimes(2);
+  });
+
+  test('sessions with different refresh tokens do not share a refresh', async () => {
+    const cookies = [createExpiredCookie('first'), createExpiredCookie('second')];
+
+    await Promise.all(
+      cookies.map((cookie) => openIdAuthentication.isValidCookie(cookie, createRequest().request))
+    );
+
+    expect(cookies.map((cookie) => cookie.credentials.refresh_token)).toEqual([
+      'first-rotated',
+      'second-rotated',
+    ]);
+  });
+
+  test('a failed refresh is not reused', async () => {
+    mockClient.post.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+
+    expect(
+      await openIdAuthentication.isValidCookie(
+        createExpiredCookie('token'),
+        createRequest().request
+      )
+    ).toBe(false);
+    expect(
+      await openIdAuthentication.isValidCookie(
+        createExpiredCookie('token'),
+        createRequest().request
+      )
+    ).toBe(true);
   });
 });
 
