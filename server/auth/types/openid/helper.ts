@@ -96,13 +96,15 @@ export function getNextUrl(
 export async function callTokenEndpoint(
   tokenEndpoint: string,
   query: any,
-  wreckClient: typeof wreck
+  wreckClient: typeof wreck,
+  timeout?: number
 ): Promise<TokenResponse> {
   const tokenResponse = await wreckClient.post(tokenEndpoint, {
     payload: stringify(query),
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
+    timeout,
   });
   if (
     !tokenResponse.res?.statusCode ||
