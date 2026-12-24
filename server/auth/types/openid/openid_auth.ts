@@ -66,9 +66,14 @@ export interface WreckHttpsOptions {
   checkServerIdentity?: (host: string, cert: PeerCertificate) => Error | undefined;
 }
 
-// How long the result of a token refresh stays available for requests that the browser sent
-// before it received the new cookie.
-export const REFRESH_RESULT_REUSE_MS = 10 * 1000;
+// Without a limit, an IdP that accepts the connection but does not answer blocks every later
+// request of the session. The value is the default of opensearch.requestTimeout.
+const REFRESH_TIMEOUT_MS = 30 * 1000;
+
+// The browser gets the new cookie with the first response, after the auth calls to OpenSearch and
+// the route handler. Until then it sends the old refresh token, which an IdP with rotation rejects.
+// The window covers these steps for a normal request. It does not cover a slow route handler.
+const REFRESH_RESULT_REUSE_MS = 5 * 1000;
 
 export class OpenIdAuthentication extends AuthenticationType {
   public readonly type: string = AuthType.OPEN_ID;
@@ -359,10 +364,11 @@ export class OpenIdAuthentication extends AuthenticationType {
         client_secret: this.config.openid?.client_secret,
         refresh_token: refreshToken,
       },
-      this.wreckClient
+      this.wreckClient,
+      REFRESH_TIMEOUT_MS
     );
     this.tokenRefreshes.set(refreshToken, refresh);
-    // A failed refresh is not kept, so the next request can try again.
+    // A failed or timed out refresh is not kept, so the next request can try again.
     refresh.then(() => setTimeout(forget, REFRESH_RESULT_REUSE_MS), forget);
     return refresh;
   }

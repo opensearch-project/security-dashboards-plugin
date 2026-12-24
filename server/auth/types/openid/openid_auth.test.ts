@@ -21,7 +21,7 @@ import {
   ResponseHeaders,
 } from '../../../../../../src/core/server/http/router';
 
-import { OpenIdAuthentication, REFRESH_RESULT_REUSE_MS } from './openid_auth';
+import { OpenIdAuthentication } from './openid_auth';
 import { SecurityPluginConfigType } from '../../../index';
 import { SecuritySessionCookie } from '../../../session/security_cookie';
 import { deflateValue } from '../../../utils/compression';
@@ -458,7 +458,7 @@ describe('Test OpenID token refresh for requests that share a refresh token', ()
   test('a request that arrives with the old cookie just after the refresh is still valid', async () => {
     await openIdAuthentication.isValidCookie(createExpiredCookie('token'), createRequest().request);
 
-    jest.advanceTimersByTime(REFRESH_RESULT_REUSE_MS - 1);
+    jest.advanceTimersByTime(4999);
     const lateCookie = createExpiredCookie('token');
     expect(await openIdAuthentication.isValidCookie(lateCookie, createRequest().request)).toBe(
       true
@@ -484,15 +484,44 @@ describe('Test OpenID token refresh for requests that share a refresh token', ()
     ]);
   });
 
-  test('a failed refresh is not reused', async () => {
+  test('a refresh that the token endpoint never answers ends, and a later request makes a new call', async () => {
+    // Like wreck: without a timeout the call never settles
+    mockClient.post.mockImplementationOnce(
+      (url: string, { timeout }: { timeout?: number }) =>
+        new Promise((resolve, reject) => {
+          if (timeout) {
+            setTimeout(() => reject(new Error('Client request timeout')), timeout);
+          }
+        })
+    );
+    const results: boolean[] = [];
+    [1, 2].forEach(() =>
+      openIdAuthentication
+        .isValidCookie(createExpiredCookie('token'), createRequest().request)
+        .then((isValid) => results.push(isValid))
+    );
+    await jest.advanceTimersByTimeAsync(30 * 1000);
+
+    openIdAuthentication
+      .isValidCookie(createExpiredCookie('token'), createRequest().request)
+      .then((isValid) => results.push(isValid));
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(mockClient.post).toHaveBeenCalledTimes(2);
+    expect(results).toEqual([false, false, true]);
+  });
+
+  test('a failed refresh fails for all waiting requests and is not reused', async () => {
     mockClient.post.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
 
     expect(
-      await openIdAuthentication.isValidCookie(
-        createExpiredCookie('token'),
-        createRequest().request
+      await Promise.all(
+        [1, 2].map(() =>
+          openIdAuthentication.isValidCookie(createExpiredCookie('token'), createRequest().request)
+        )
       )
-    ).toBe(false);
+    ).toEqual([false, false]);
+    expect(mockClient.post).toHaveBeenCalledTimes(1);
     expect(
       await openIdAuthentication.isValidCookie(
         createExpiredCookie('token'),
