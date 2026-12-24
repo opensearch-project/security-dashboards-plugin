@@ -23,7 +23,11 @@ import { render, waitFor } from '@testing-library/react';
 
 import { act } from 'react-dom/test-utils';
 import { IndexPermissionPanel } from '../index-permission-panel';
-import { CLUSTER_PERMISSIONS, INDEX_PERMISSIONS } from '../../../constants';
+import {
+  API_ENDPOINT_PERMISSION_CATALOG,
+  CLUSTER_PERMISSIONS,
+  INDEX_PERMISSIONS,
+} from '../../../constants';
 
 jest.mock('../../../utils/role-detail-utils', () => ({
   getRoleDetail: jest.fn().mockReturnValue({
@@ -98,6 +102,41 @@ describe('Role edit filtering', () => {
       description: 'Unlimited group',
       static: true,
     },
+  });
+
+  it('uses discovered permissions in the category returned by the selected data source', async () => {
+    const permission = 'indices:data/read/custom_plugin/composite';
+    const get = jest.fn(async (url: string) =>
+      url === API_ENDPOINT_PERMISSION_CATALOG
+        ? { data: { cluster_permissions: [permission], index_permissions: [] } }
+        : { data: {} }
+    );
+
+    render(
+      <RoleEdit
+        action="create"
+        sourceRoleName=""
+        buildBreadcrumbs={jest.fn()}
+        coreStart={{ ...mockCoreStart, http: { get } } as any}
+        depsStart={{ navigation: { ui: {} } } as any}
+        params={{} as any}
+        config={{} as any}
+      />
+    );
+
+    await waitFor(() => {
+      const clusterOptions = (ClusterPermissionPanel as jest.Mock).mock.lastCall[0].optionUniverse;
+      const indexOptions = (IndexPermissionPanel as jest.Mock).mock.lastCall[0].optionUniverse;
+      expect(
+        clusterOptions.find(({ label }) => label === 'Cluster permissions').options
+      ).toContainEqual({ label: permission });
+      expect(
+        indexOptions.find(({ label }) => label === 'Index permissions').options
+      ).not.toContainEqual({ label: permission });
+      expect(
+        clusterOptions.find(({ label }) => label === 'Cluster permission groups').options
+      ).toContainEqual({ label: 'cluster_manage_pipelines' });
+    });
   });
 
   it('basic cluster permission panel rendering', async () => {

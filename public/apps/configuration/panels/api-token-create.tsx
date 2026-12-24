@@ -28,8 +28,8 @@ import {
 } from '@elastic/eui';
 import React, { useState, useContext } from 'react';
 import { AppDependencies } from '../../types';
-import { CLUSTER_PERMISSIONS, INDEX_PERMISSIONS } from '../constants';
 import { fetchActionGroups } from '../utils/action-groups-utils';
+import { usePermissionCatalog } from '../utils/permission-catalog';
 import { comboBoxOptionToString, stringToComboBoxOption } from '../utils/combo-box-utils';
 import { PanelWithHeader } from '../utils/panel-with-header';
 import { ClusterPermissionPanel } from './role-edit/cluster-permission-panel';
@@ -95,6 +95,7 @@ export function ApiTokenCreate(props: AppDependencies) {
 
   const dataSourceEnabled = !!props.depsStart.dataSource?.dataSourceEnabled;
   const { dataSource, setDataSource } = useContext(DataSourceContext)!;
+  const permissionCatalog = usePermissionCatalog(props.coreStart.http, dataSource.id);
 
   React.useEffect(() => {
     const fetchData = async () => {
@@ -119,12 +120,12 @@ export function ApiTokenCreate(props: AppDependencies) {
 
   const clusterPermissionOptions = [
     ...actionGroups,
-    ...CLUSTER_PERMISSIONS.map(stringToComboBoxOption),
+    ...permissionCatalog.cluster_permissions.map(stringToComboBoxOption),
   ];
 
   const indexPermissionOptions = [
     ...actionGroups,
-    ...INDEX_PERMISSIONS.map(stringToComboBoxOption),
+    ...permissionCatalog.index_permissions.map(stringToComboBoxOption),
   ];
 
   const handleCreate = async () => {
