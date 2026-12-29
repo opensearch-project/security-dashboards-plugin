@@ -23,6 +23,7 @@ export interface RoleIndexPermissionStateClass {
   fieldLevelSecurityFields: ComboBoxOptions;
   maskedFields: ComboBoxOptions;
   allowedActions: ComboBoxOptions;
+  restrictToAlias: boolean;
 }
 
 export interface RoleTenantPermissionStateClass {
