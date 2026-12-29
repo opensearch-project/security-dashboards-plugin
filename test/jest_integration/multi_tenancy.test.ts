@@ -24,7 +24,7 @@ import {
   ADMIN_PASSWORD,
   AUTHORIZATION_HEADER_NAME,
 } from '../constant';
-import { extractAuthCookie, getAuthCookie } from '../helper/cookie';
+import { applySetCookies, getAuthCookie } from '../helper/cookie';
 import { createOrUpdateEntityAsAdmin } from '../helper/entity_operation';
 
 describe('start OpenSearch Dashboards server', () => {
@@ -89,45 +89,96 @@ describe('start OpenSearch Dashboards server', () => {
     expect(getTenantResponse.status).toEqual(200);
   });
 
+  async function selectTenant(cookies: string, username: string, tenant: string) {
+    return await osdTestServer.request
+      .post(root, '/api/v1/multitenancy/tenant')
+      .unset(AUTHORIZATION_HEADER_NAME)
+      .set('Cookie', cookies)
+      .send({ username, tenant });
+  }
+
   it('change tenant', async () => {
     const { username, password } = await createTestUser();
     await createOrUpdateEntityAsAdmin(root, 'internalusers', username, {
       password,
     });
 
-    let authCookie = await getAuthCookie(root, username, password);
-    const usePrivateTenantResponse = await osdTestServer.request
-      .post(root, '/api/v1/multitenancy/tenant')
-      .unset(AUTHORIZATION_HEADER_NAME)
-      .set('Cookie', authCookie)
-      .send({
-        username,
-        tenant: '__user__',
-      });
+    let cookies = (await getAuthCookie(root, username, password)) as string;
+    const usePrivateTenantResponse = await selectTenant(cookies, username, '__user__');
     expect(usePrivateTenantResponse.status).toEqual(200);
     expect(usePrivateTenantResponse.text).toEqual('__user__');
 
-    authCookie = extractAuthCookie(usePrivateTenantResponse);
-    let getTenantResponse = await getTenant(authCookie);
+    cookies = applySetCookies(cookies, usePrivateTenantResponse);
+    let getTenantResponse = await getTenant(cookies);
     expect(getTenantResponse.status).toEqual(200);
     expect(getTenantResponse.text).toEqual('__user__');
 
-    authCookie = extractAuthCookie(getTenantResponse);
-    const useGlobalTenantResponse = await osdTestServer.request
-      .post(root, '/api/v1/multitenancy/tenant')
-      .unset(AUTHORIZATION_HEADER_NAME)
-      .set('Cookie', authCookie)
-      .send({
-        username,
-        tenant: '',
-      });
+    cookies = applySetCookies(cookies, getTenantResponse);
+    const useGlobalTenantResponse = await selectTenant(cookies, username, '');
     expect(useGlobalTenantResponse.status).toEqual(200);
     expect(useGlobalTenantResponse.text).toEqual('');
 
-    authCookie = extractAuthCookie(useGlobalTenantResponse);
-    getTenantResponse = await getTenant(authCookie);
+    cookies = applySetCookies(cookies, useGlobalTenantResponse);
+    getTenantResponse = await getTenant(cookies);
     expect(getTenantResponse.status).toEqual(200);
     expect(getTenantResponse.text).toEqual('');
+  });
+
+  it('keeps the selected tenant when a request sent before the switch ends after it', async () => {
+    const { username, password } = await createTestUser();
+    let cookies = (await getAuthCookie(root, username, password)) as string;
+    cookies = applySetCookies(cookies, await selectTenant(cookies, username, ''));
+    // The cookies that a request still in progress during the switch was sent with.
+    const cookiesBeforeSwitch = cookies;
+
+    cookies = applySetCookies(cookies, await selectTenant(cookies, username, '__user__'));
+    expect((await getTenant(cookies)).text).toEqual('__user__');
+
+    const lateResponse = await osdTestServer.request
+      .get(root, '/api/v1/auth/authinfo')
+      .unset(AUTHORIZATION_HEADER_NAME)
+      .set('Cookie', cookiesBeforeSwitch);
+    expect(lateResponse.status).toEqual(200);
+    cookies = applySetCookies(cookies, lateResponse);
+
+    const getTenantResponse = await getTenant(cookies);
+    expect(getTenantResponse.status).toEqual(200);
+    expect(getTenantResponse.text).toEqual('__user__');
+  });
+
+  it('removes the tenant cookie on logout', async () => {
+    const { username, password } = await createTestUser();
+    let cookies = (await getAuthCookie(root, username, password)) as string;
+    cookies = applySetCookies(cookies, await selectTenant(cookies, username, '__user__'));
+    expect(cookies).toContain('security_authentication_tenant=');
+
+    const logoutResponse = await osdTestServer.request
+      .post(root, '/auth/logout')
+      .unset(AUTHORIZATION_HEADER_NAME)
+      .set('Cookie', cookies);
+    expect(logoutResponse.status).toEqual(200);
+    expect(applySetCookies(cookies, logoutResponse)).not.toContain(
+      'security_authentication_tenant='
+    );
+  });
+
+  it('replaces the tenant of an earlier session at login', async () => {
+    const { username, password } = await createTestUser();
+    let cookies = (await getAuthCookie(root, username, password)) as string;
+    cookies = applySetCookies(cookies, await selectTenant(cookies, username, ''));
+
+    const loginResponse = await osdTestServer.request
+      .post(root, '/auth/login')
+      .unset(AUTHORIZATION_HEADER_NAME)
+      .set('Cookie', cookies)
+      .send({ username, password });
+    expect(loginResponse.status).toEqual(200);
+
+    // The new session starts without the earlier tenant, so the first request resolves the
+    // preferred tenant of this server, Private.
+    cookies = applySetCookies(cookies, loginResponse);
+    expect(cookies).not.toContain('security_authentication_tenant=');
+    expect((await getTenant(cookies)).text).toEqual('__user__');
   });
 
   it('call multitenancy info API as admin', async () => {

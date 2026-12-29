@@ -51,6 +51,7 @@ import {
   getExtraAuthStorageValue,
   setExtraAuthStorage,
 } from '../../../session/cookie_splitter';
+import { clearTenantCookie } from '../../../session/tenant_cookie';
 
 export class OpenIdAuthRoutes {
   private static readonly NONCE_LENGTH: number = 22;
@@ -215,6 +216,8 @@ export class OpenIdAuthRoutes {
           );
 
           this.sessionStorageFactory.asScoped(request).set(sessionStorage);
+          // A new sign-in starts without the tenant of the previous session.
+          clearTenantCookie(request, this.config);
           if (redirectHash) {
             return response.redirected({
               headers: {

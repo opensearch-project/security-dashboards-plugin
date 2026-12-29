@@ -30,6 +30,7 @@ import {
 } from '../../../../common';
 import { resolveTenant } from '../../../multitenancy/tenant_resolver';
 import { encodeUriQuery } from '../../../../../../src/plugins/opensearch_dashboards_utils/common/url/encode_uri_query';
+import { setTenantCookie } from '../../../session/tenant_cookie';
 import { AuthType } from '../../../../common';
 import { validateNextUrl } from '../../../utils/next_url';
 
@@ -129,20 +130,22 @@ export class BasicAuthRoutes {
           expiryTime: Date.now() + this.config.session.ttl,
         };
 
+        let selectTenant: string | undefined;
         if (user.multitenancy_enabled) {
-          const selectTenant = resolveTenant({
+          selectTenant = resolveTenant({
             request,
             username: user.username,
             roles: user.roles,
             availableTenants: user.tenants,
             config: this.config,
-            cookie: sessionStorage,
+            storedTenant: undefined,
             multitenancyEnabled: user.multitenancy_enabled,
             privateTenantEnabled: user.private_tenant_enabled,
             defaultTenant: user.default_tenant,
           });
-          // const selectTenant = user.default_tenant;
-          sessionStorage.tenant = selectTenant;
+          if (selectTenant !== undefined) {
+            setTenantCookie(request, this.config, selectTenant);
+          }
         }
         this.sessionStorageFactory.asScoped(request).set(sessionStorage);
         return response.ok({
@@ -151,7 +154,7 @@ export class BasicAuthRoutes {
             tenants: user.tenants,
             roles: user.roles,
             backendroles: user.backendRoles,
-            selectedTenants: this.config.multitenancy?.enabled ? sessionStorage.tenant : undefined,
+            selectedTenants: this.config.multitenancy?.enabled ? selectTenant : undefined,
           },
         });
       }
@@ -226,12 +229,14 @@ export class BasicAuthRoutes {
               roles: user.roles,
               availableTenants: user.tenants,
               config: this.config,
-              cookie: sessionStorage,
+              storedTenant: undefined,
               multitenancyEnabled: user.multitenancy_enabled,
               privateTenantEnabled: user.private_tenant_enabled,
               defaultTenant: user.default_tenant,
             });
-            sessionStorage.tenant = selectTenant;
+            if (selectTenant !== undefined) {
+              setTenantCookie(request, this.config, selectTenant);
+            }
           }
           this.sessionStorageFactory.asScoped(request).set(sessionStorage);
 

@@ -37,3 +37,34 @@ export async function getAuthCookie(root: Root, username: string, password: stri
     .set(AUTHORIZATION_HEADER_NAME, `Basic ${Buffer.from(cred).toString('base64')}`);
   return extractAuthCookie(authInfoResponse);
 }
+
+/**
+ * Applies the Set-Cookie headers of a response to a Cookie header, as a browser does: each
+ * cookie replaces the one with the same name, and an expired cookie is removed.
+ */
+export function applySetCookies(cookieHeader: string | undefined, response: Response): string {
+  const jar = new Map<string, string>();
+  for (const pair of (cookieHeader || '').split(';')) {
+    const name = pair.split('=')[0].trim();
+    if (name) {
+      jar.set(name, pair.trim());
+    }
+  }
+  for (const setCookie of (response.header['set-cookie'] as string[] | undefined) || []) {
+    const [pair, ...attributes] = setCookie.split(';');
+    const name = pair.split('=')[0].trim();
+    const expired = attributes.some((attribute) => {
+      const [key, value] = attribute.trim().split('=');
+      return (
+        (key.toLowerCase() === 'max-age' && Number(value) <= 0) ||
+        (key.toLowerCase() === 'expires' && Date.parse(value) <= Date.now())
+      );
+    });
+    if (expired) {
+      jar.delete(name);
+    } else {
+      jar.set(name, pair.trim());
+    }
+  }
+  return [...jar.values()].join('; ');
+}
