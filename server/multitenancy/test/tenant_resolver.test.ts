@@ -160,7 +160,7 @@ describe('resolveTenant private tenant availability', () => {
       config: {
         multitenancy: { tenants: { enable_global: true, enable_private: ymlPrivateEnabled } },
       } as any,
-      cookie: {} as any,
+      storedTenant: undefined,
       multitenancyEnabled: true,
       privateTenantEnabled: backendPrivateEnabled,
       defaultTenant: undefined,

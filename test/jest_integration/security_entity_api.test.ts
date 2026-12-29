@@ -641,7 +641,7 @@ describe('start OpenSearch Dashboards server multi datasources enabled', () => {
       entityType,
       testActionGroupName,
       {
-        allowed_actions: ['some_allowed_action'],
+        allowed_actions: ['indices:data/read/search'],
       },
       dataSourceId
     );
@@ -655,7 +655,7 @@ describe('start OpenSearch Dashboards server multi datasources enabled', () => {
     expect(getActionGroupsResponse.status).toEqual(200);
     expect(getActionGroupsResponse.body.data?.hasOwnProperty(testActionGroupName)).toBe(true);
     expect(getActionGroupsResponse.body.data[testActionGroupName].allowed_actions).toContain(
-      'some_allowed_action'
+      'indices:data/read/search'
     );
 
     // verify that this AG is not created in Local Cluster
@@ -674,7 +674,7 @@ describe('start OpenSearch Dashboards server multi datasources enabled', () => {
       entityType,
       testActionGroupName,
       {
-        allowed_actions: ['some_allowed_action', 'another_permission'],
+        allowed_actions: ['indices:data/read/search', 'indices:data/read/get'],
       },
       dataSourceId
     );
@@ -690,7 +690,7 @@ describe('start OpenSearch Dashboards server multi datasources enabled', () => {
       true
     );
     expect(getUpdatedActionGroupsResponse.body.data[testActionGroupName].allowed_actions).toContain(
-      'another_permission'
+      'indices:data/read/get'
     );
 
     const deleteActionGroupResponse = await deleteEntityAsAdminWithDataSource(

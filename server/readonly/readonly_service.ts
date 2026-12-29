@@ -29,6 +29,7 @@ import {
 import { SecurityClient } from '../backend/opensearch_security_client';
 import { IAuthenticationType, OpenSearchAuthInfo } from '../auth/types/authentication_type';
 import { SecuritySessionCookie } from '../session/security_cookie';
+import { getStoredTenant } from '../session/tenant_cookie';
 import { SecurityPluginConfigType } from '../index';
 import { ReadonlyService as BaseReadonlyService } from '../../../../src/core/server/security/readonly_service';
 
@@ -117,7 +118,7 @@ export class ReadonlyService extends BaseReadonlyService {
       const authInfo = await this.securityClient.authinfo(request, headers);
 
       if (!authInfo.user_requested_tenant && cookie) {
-        authInfo.user_requested_tenant = cookie.tenant;
+        authInfo.user_requested_tenant = getStoredTenant(request, this.config, cookie) ?? '';
       }
 
       return authInfo && this.isReadOnlyTenant(authInfo);
