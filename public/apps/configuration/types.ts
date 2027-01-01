@@ -65,6 +65,7 @@ export interface RoleIndexPermission {
   fls: string[];
   masked_fields: string[];
   allowed_actions: string[];
+  restrict_to_alias?: boolean;
 }
 
 export interface RoleIndexPermissionView extends RoleIndexPermission {

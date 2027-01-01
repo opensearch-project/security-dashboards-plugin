@@ -119,6 +119,15 @@ function getColumns(
       render: truncatedListView(tableItemsUIProps, MAX_INTEGER),
       truncateText: true,
     },
+    {
+      field: 'restrict_to_alias',
+      name: displayHeaderWithTooltip('Restrict to alias', ToolTipContent.RestrictToAlias),
+      render: (restrictToAlias?: boolean) => (
+        <EuiText data-test-subj="restrict-to-alias-text" className={tableItemsUIProps.cssClassName}>
+          {restrictToAlias ? 'Yes' : 'No'}
+        </EuiText>
+      ),
+    },
   ];
 }
 

@@ -464,6 +464,7 @@ export const DocLinks = {
 export enum ToolTipContent {
   DocumentLevelSecurity = 'Document-level security lets you restrict a role to a subset of documents in an index.',
   FieldLevelSecurity = 'Field-level security lets you control which document fields a user can see.',
+  RestrictToAlias = 'Restrict to alias grants the permissions only through the aliases and data streams that the index patterns name.',
 }
 
 export const MIN_NUMBER_OF_CHARS_IN_RESOURCE_NAME = 2;

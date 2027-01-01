@@ -28,6 +28,8 @@ import {
   DocLevelSecurityRow,
   FieldLevelSecurityRow,
   AnonymizationRow,
+  RestrictToAliasRow,
+  generateIndexPermissionPanels,
 } from '../index-permission-panel';
 import { RoleIndexPermissionStateClass } from '../types';
 import {
@@ -35,6 +37,7 @@ import {
   EuiCompressedSuperSelect,
   EuiSmallButton,
   EuiCompressedTextArea,
+  EuiCompressedSwitch,
 } from '@elastic/eui';
 
 jest.mock('../../../utils/array-state-utils');
@@ -78,6 +81,7 @@ describe('Role edit - index permission panel', () => {
         fieldLevelSecurityMethod: 'exclude',
         fieldLevelSecurityFields: [field1, field2].map(stringToComboBoxOption),
         maskedFields: [field1, field2].map(stringToComboBoxOption),
+        restrictToAlias: false,
       },
     ]);
   });
@@ -91,6 +95,7 @@ describe('Role edit - index permission panel', () => {
         fieldLevelSecurityMethod: 'exclude',
         fieldLevelSecurityFields: [field1].map(stringToComboBoxOption),
         maskedFields: [field1, field2].map(stringToComboBoxOption),
+        restrictToAlias: false,
       },
       {
         indexPatterns: sampleIndexPatternsOptions,
@@ -99,6 +104,7 @@ describe('Role edit - index permission panel', () => {
         fieldLevelSecurityMethod: 'include',
         fieldLevelSecurityFields: [field2].map(stringToComboBoxOption),
         maskedFields: [field1, field2].map(stringToComboBoxOption),
+        restrictToAlias: false,
       },
     ];
 
@@ -201,6 +207,7 @@ describe('Role edit - index permission panel', () => {
           fieldLevelSecurityMethod: 'exclude',
           fieldLevelSecurityFields: [field1, field2].map(stringToComboBoxOption),
           maskedFields: [field1, field2].map(stringToComboBoxOption),
+          restrictToAlias: false,
         },
         {
           indexPatterns: sampleIndexPatternsOptions,
@@ -209,6 +216,7 @@ describe('Role edit - index permission panel', () => {
           fieldLevelSecurityMethod: 'include',
           fieldLevelSecurityFields: [field2, field1].map(stringToComboBoxOption),
           maskedFields: [field2, field1].map(stringToComboBoxOption),
+          restrictToAlias: false,
         },
       ];
       const optionUniverse = sampleOptionUniverse;
@@ -231,6 +239,7 @@ describe('Role edit - index permission panel', () => {
           fieldLevelSecurityMethod: 'exclude',
           fieldLevelSecurityFields: [field1, field2].map(stringToComboBoxOption),
           maskedFields: [field1, field2].map(stringToComboBoxOption),
+          restrictToAlias: false,
         },
       ];
       const optionUniverse = [allowedAction1, allowedAction2].map(stringToComboBoxOption);
@@ -252,6 +261,7 @@ describe('Role edit - index permission panel', () => {
           fieldLevelSecurityMethod: 'exclude',
           fieldLevelSecurityFields: [field1, field2].map(stringToComboBoxOption),
           maskedFields: [field1, field2].map(stringToComboBoxOption),
+          restrictToAlias: false,
         },
       ];
       const optionUniverse = sampleOptionUniverse;
@@ -281,6 +291,7 @@ describe('Role edit - index permission panel', () => {
           fieldLevelSecurityMethod: 'exclude',
           fieldLevelSecurityFields: [field1, field2].map(stringToComboBoxOption),
           maskedFields: [field1, field2].map(stringToComboBoxOption),
+          restrictToAlias: false,
         },
       ];
       const optionUniverse = sampleOptionUniverse;
@@ -292,6 +303,100 @@ describe('Role edit - index permission panel', () => {
       expect(result.find(DocLevelSecurityRow).length).toBe(1);
       expect(result.find(FieldLevelSecurityRow).length).toBe(1);
       expect(result.find(AnonymizationRow).length).toBe(1);
+    });
+  });
+
+  describe('restrict_to_alias', () => {
+    const permission: RoleIndexPermission = {
+      index_patterns: ['cardiology_view'],
+      allowed_actions: ['read'],
+      dls: '',
+      fls: [],
+      masked_fields: [],
+    };
+
+    it('reads restrict_to_alias from the role', () => {
+      const [restricted, unset, cleared] = buildIndexPermissionState([
+        { ...permission, restrict_to_alias: true },
+        permission,
+        { ...permission, restrict_to_alias: false },
+      ]);
+
+      expect(restricted.restrictToAlias).toBe(true);
+      expect(unset.restrictToAlias).toBe(false);
+      expect(cleared.restrictToAlias).toBe(false);
+    });
+
+    it('keeps restrict_to_alias when the role is saved', () => {
+      const saved = unbuildIndexPermissionState(
+        buildIndexPermissionState([{ ...permission, restrict_to_alias: true }])
+      );
+
+      expect(saved).toEqual([{ ...permission, restrict_to_alias: true }]);
+    });
+
+    it('omits restrict_to_alias when it is off', () => {
+      const saved = unbuildIndexPermissionState(buildIndexPermissionState([permission]));
+
+      expect(saved).toEqual([permission]);
+      expect(saved[0]).not.toHaveProperty('restrict_to_alias');
+    });
+
+    it('starts a new index permission with restrict_to_alias off', () => {
+      const saved = unbuildIndexPermissionState([
+        { ...buildIndexPermissionState([permission])[0], restrictToAlias: false },
+      ]);
+
+      expect(saved[0]).not.toHaveProperty('restrict_to_alias');
+    });
+
+    it('RestrictToAliasRow shows the value and reports changes', () => {
+      const onChangeHandler = jest.fn();
+
+      const component = shallow(
+        <RestrictToAliasRow value={true} onChangeHandler={onChangeHandler} />
+      );
+      const toggle = component.find(EuiCompressedSwitch).first();
+      toggle.simulate('change', { target: { checked: false } });
+
+      expect(toggle.prop('checked')).toBe(true);
+      expect(onChangeHandler).toHaveBeenCalledWith(false);
+    });
+
+    it('updates restrictToAlias of the edited index permission', () => {
+      generateIndexPermissionPanels(
+        buildIndexPermissionState([permission]),
+        sampleOptionUniverse,
+        setState
+      );
+
+      expect(arrayStateUtils.updateElementInArrayHandler).toHaveBeenCalledWith(setState, [
+        0,
+        'restrictToAlias',
+      ]);
+    });
+
+    it('hides restrict to alias when showAdvancedSecurityOptions is false', () => {
+      const state = buildIndexPermissionState([permission]);
+
+      const shown = shallow(
+        <IndexPermissionPanel
+          state={state}
+          optionUniverse={sampleOptionUniverse}
+          setState={setState}
+        />
+      );
+      const hidden = shallow(
+        <IndexPermissionPanel
+          state={state}
+          optionUniverse={sampleOptionUniverse}
+          setState={setState}
+          showAdvancedSecurityOptions={false}
+        />
+      );
+
+      expect(shown.find(RestrictToAliasRow).length).toBe(1);
+      expect(hidden.find(RestrictToAliasRow).length).toBe(0);
     });
   });
 });

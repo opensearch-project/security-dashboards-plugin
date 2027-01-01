@@ -221,4 +221,40 @@ describe('Role view - index permission panel', () => {
 
     expect(wrapper.find('EuiInMemoryTable').exists()).toBeTruthy();
   });
+
+  describe('Restrict to alias column', () => {
+    const permission: RoleIndexPermissionView = {
+      id: 0,
+      index_patterns: ['cardiology_view'],
+      allowed_actions: ['read'],
+      dls: '',
+      fls: [],
+      masked_fields: [],
+    };
+
+    const renderColumn = (indexPermissions: RoleIndexPermissionView[]) =>
+      mount(
+        <IndexPermissionPanel
+          roleName={sampleRoleName}
+          indexPermissions={indexPermissions}
+          actionGroups={{}}
+          errorFlag={false}
+          loading={false}
+          isReserved={false}
+        />
+      )
+        .find('[data-test-subj="restrict-to-alias-text"]')
+        .hostNodes()
+        .map((node) => node.text());
+
+    it('shows whether each index permission is restricted to the alias', () => {
+      expect(
+        renderColumn([
+          { ...permission, restrict_to_alias: true },
+          { ...permission, id: 1, restrict_to_alias: false },
+          { ...permission, id: 2 },
+        ])
+      ).toEqual(['Yes', 'No', 'No']);
+    });
+  });
 });

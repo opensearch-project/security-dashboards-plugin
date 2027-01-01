@@ -22,6 +22,7 @@ import {
   EuiFlexItem,
   EuiHorizontalRule,
   EuiCompressedSuperSelect,
+  EuiCompressedSwitch,
   EuiCompressedTextArea,
 } from '@elastic/eui';
 import React, { Dispatch, Fragment, SetStateAction, useEffect } from 'react';
@@ -56,6 +57,7 @@ export function getEmptyIndexPermission(): RoleIndexPermissionStateClass {
     fieldLevelSecurityMethod: 'exclude',
     fieldLevelSecurityFields: [],
     maskedFields: [],
+    restrictToAlias: false,
   };
 }
 
@@ -89,6 +91,7 @@ export function buildIndexPermissionState(
     fieldLevelSecurityMethod: getFieldLevelSecurityMethod(perm.fls),
     fieldLevelSecurityFields: getFieldLevelSecurityFields(perm.fls),
     maskedFields: perm.masked_fields.map(stringToComboBoxOption),
+    restrictToAlias: perm.restrict_to_alias === true,
   }));
 }
 
@@ -101,6 +104,8 @@ export function unbuildIndexPermissionState(
     fls: packFieldLevelSecurity(perm.fieldLevelSecurityMethod, perm.fieldLevelSecurityFields),
     masked_fields: perm.maskedFields.map(comboBoxOptionToString),
     allowed_actions: perm.allowedActions.map(comboBoxOptionToString),
+    // The security plugin stores the option only when it is set.
+    ...(perm.restrictToAlias && { restrict_to_alias: true }),
   }));
 }
 
@@ -251,6 +256,27 @@ export function AnonymizationRow(props: {
   );
 }
 
+export function RestrictToAliasRow(props: {
+  value: boolean;
+  onChangeHandler: (checked: boolean) => void;
+}) {
+  return (
+    <FormRow
+      headerText="Restrict to alias"
+      headerSubText="Grant these permissions only through the aliases and data streams that the index patterns name. Requests that name a member index, or another alias over the same indices, do not get these permissions. Requires the v4 privileges evaluator."
+      optional
+    >
+      <EuiCompressedSwitch
+        label="Restrict to alias"
+        showLabel={false}
+        checked={props.value}
+        onChange={(e) => props.onChangeHandler(e.target.checked)}
+        data-test-subj="restrict-to-alias-switch"
+      />
+    </FormRow>
+  );
+}
+
 export function generateIndexPermissionPanels(
   indexPermissions: RoleIndexPermissionStateClass[],
   permisionOptionsSet: ComboBoxOptions,
@@ -309,6 +335,10 @@ export function generateIndexPermissionPanels(
                 value={permission.maskedFields}
                 onChangeHandler={onValueChangeHandler('maskedFields')}
                 onCreateHandler={onCreateOptionHandler('maskedFields')}
+              />
+              <RestrictToAliasRow
+                value={permission.restrictToAlias}
+                onChangeHandler={onValueChangeHandler('restrictToAlias')}
               />
             </>
           )}
